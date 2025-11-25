@@ -1,0 +1,165 @@
+<!--
+/**
+ * OrangeHRM is a comprehensive Human Resource Management (HRM) System that captures
+ * all the essential functionalities required for any enterprise.
+ * Copyright (C) 2006 OrangeHRM Inc., http://www.orangehrm.com
+ *
+ * OrangeHRM is free software: you can redistribute it and/or modify it under the terms of
+ * the GNU General Public License as published by the Free Software Foundation, either
+ * version 3 of the License, or (at your option) any later version.
+ *
+ * OrangeHRM is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY;
+ * without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with OrangeHRM.
+ * If not, see <https://www.gnu.org/licenses/>.
+ */
+ -->
+
+<template>
+  <div class="orangehrm-background-container">
+    <div class="orangehrm-card-container">
+      <oxd-text tag="h6" class="orangehrm-main-title">
+        {{
+          attendanceRecord?.previousRecord
+            ? $t('attendance.punch_out')
+            : $t('attendance.punch_in')
+        }}
+      </oxd-text>
+
+      <oxd-divider />
+
+      <!-- Status display after punch in -->
+      <div
+        v-if="attendanceRecord?.previousRecord"
+        class="orangehrm-attendance-status"
+      >
+        <oxd-text tag="p" class="orangehrm-punch-label"
+          >{{ $t('attendance.punched_in_time') }}:</oxd-text
+        >
+        <oxd-text tag="p" class="orangehrm-punch-time">
+          {{ previousAttendanceRecordDate }} {{ previousAttendanceRecordTime }}
+          <oxd-text tag="span" class="orangehrm-punch-timezone"
+            >(GMT {{ previousRecordTimezone }})</oxd-text
+          >
+        </oxd-text>
+      </div>
+
+      <!-- wrapper -->
+      <div class="orangehrm-paper-container">
+        <record-attendance
+          v-bind="$attrs"
+          :attendance-record-id="attendanceRecord?.previousRecord?.id || null"
+          :is-editable="!attendanceRecord?.previousRecord"
+          :skip-reload="true"
+          @attendance-updated="onAttendanceUpdated"
+        ></record-attendance>
+      </div>
+    </div>
+  </div>
+</template>
+
+<script>
+import {APIService} from '@ohrm/core/util/services/api.service';
+import {
+  parseTime,
+  parseDate,
+  formatTime,
+  formatDate,
+  getStandardTimezone,
+} from '@/core/util/helper/datefns';
+import useDateFormat from '@/core/util/composable/useDateFormat';
+import useLocale from '@/core/util/composable/useLocale';
+import RecordAttendance from '@/orangehrmAttendancePlugin/components/RecordAttendance.vue';
+
+export default {
+  name: 'EmployeeAttendanceWidget',
+  components: {
+    'record-attendance': RecordAttendance,
+  },
+  inheritAttrs: false,
+  setup() {
+    const http = new APIService(
+      window.appGlobal.baseUrl,
+      '/api/v2/attendance/records',
+    );
+    const {jsDateFormat, timeFormat, jsTimeFormat} = useDateFormat();
+    const {locale} = useLocale();
+    return {
+      http,
+      locale,
+      timeFormat,
+      jsTimeFormat,
+      jsDateFormat,
+    };
+  },
+  data() {
+    return {
+      attendanceRecord: {
+        previousRecord: null,
+      },
+      previousRecordTimezone: null,
+      isLoading: false,
+      refreshInterval: null,
+    };
+  },
+  computed: {
+    previousAttendanceRecordDate() {
+      if (!this.attendanceRecord?.previousRecord) return null;
+      return formatDate(
+        parseDate(this.attendanceRecord.previousRecord.userDate),
+        this.jsDateFormat,
+        {locale: this.locale},
+      );
+    },
+    previousAttendanceRecordTime() {
+      if (!this.attendanceRecord?.previousRecord) return null;
+      return formatTime(
+        parseTime(
+          this.attendanceRecord.previousRecord.userTime,
+          this.timeFormat,
+        ),
+        this.jsTimeFormat,
+      );
+    },
+  },
+  mounted() {
+    this.fetchLatestAttendance();
+    // Periodically refresh current open punch-in (e.g., every minute) so UI stays updated
+    this.refreshInterval = setInterval(this.fetchLatestAttendance, 60000);
+  },
+  beforeUnmount() {
+    if (this.refreshInterval) clearInterval(this.refreshInterval);
+  },
+  methods: {
+    fetchLatestAttendance() {
+      this.isLoading = true;
+      this.http
+        .request({method: 'GET', url: '/api/v2/attendance/records/latest'})
+        .then((response) => {
+          if (response?.data?.data) {
+            this.attendanceRecord.previousRecord = response.data.data.punchIn;
+            this.previousRecordTimezone = getStandardTimezone(
+              this.attendanceRecord.previousRecord?.offset,
+            );
+            // Debug: ensure we have the open record id for punch-out state
+            // eslint-disable-next-line no-console
+            console.log(
+              'Attendance previousRecord',
+              this.attendanceRecord.previousRecord,
+            );
+          }
+        })
+        .finally(() => {
+          this.isLoading = false;
+        });
+    },
+    onAttendanceUpdated() {
+      this.fetchLatestAttendance();
+    },
+  },
+};
+</script>
+
+<style lang="scss" scoped></style>

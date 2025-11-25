@@ -1,0 +1,45 @@
+# ---- PHP / Composer ----
+/vendor/
+composer.lock # optional keep? remove if you want reproducible builds; comment out to track
+# If you want to track composer.lock, delete above line.
+
+# ---- Node / Frontend ----
+src/client/node_modules/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+
+# Built frontend assets (optional track if deploying from repo)
+web/dist/
+
+# ---- Cache / Temp ----
+src/cache/
+cache/
+.tmp/
+.temp/
+*.tmp
+
+# ---- IDE / Editor ----
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+
+# ---- Environment / Local Config ----
+lib/confs/Conf.php
+.env
+.env.*
+
+# ---- PHPUnit / Coverage ----
+coverage/
+.phpunit.result.cache
+
+# ---- Misc ----
+*.bak
+*.orig
+
+# Keep sample config in repo
+!lib/confs/Conf.sample.php
